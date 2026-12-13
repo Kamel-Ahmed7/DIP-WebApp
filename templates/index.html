@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Atelier DIP — Digital Image Processing Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+</head>
+<body>
+  <div class="page-shell">
+    <!-- Editorial Masthead -->
+    <header class="masthead">
+      <div class="masthead-brand">
+        <span class="brand-kicker">COMPUTER VISION ATELIER</span>
+        <h1 class="brand-title">Digital Image Processing Studio</h1>
+      </div>
+      <div class="masthead-actions" id="mastheadActions" hidden>
+        <button type="button" class="btn btn-secondary" id="changeImageBtn">
+          Upload Another Image
+        </button>
+        <button type="button" class="btn btn-secondary" id="resetOriginalBtn" disabled>
+          Reset to Original
+        </button>
+      </div>
+    </header>
+
+    <!-- Hidden File Input (shared across empty state & header button) -->
+    <input
+      type="file"
+      id="fileInput"
+      accept="image/png, image/jpeg, image/jpg"
+      hidden
+    />
+
+    <!-- Stage 1: Empty State (Upload Zone) -->
+    <main id="uploadStage" class="upload-stage">
+      <section
+        class="drop-zone"
+        id="dropZone"
+        tabindex="0"
+        role="button"
+        aria-label="Upload a JPG or PNG image"
+      >
+        <div class="drop-zone-inner">
+          <div class="drop-icon" aria-hidden="true">
+            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="2" />
+              <circle cx="8.5" cy="8.5" r="1.5" />
+              <path d="M21 15l-5-5L5 21" />
+            </svg>
+          </div>
+          <h2>Drop an image here to begin</h2>
+          <p class="drop-subtitle">
+            Accepts <strong>JPG</strong> or <strong>PNG</strong> (RGB or Grayscale). Every filter runs from scratch in pure NumPy &amp; Python.
+          </p>
+          <button type="button" class="btn btn-primary" id="browseBtn">
+            Choose Image File
+          </button>
+        </div>
+      </section>
+
+      <section class="samples-section">
+        <div class="samples-header">
+          <span class="section-label">OR START WITH A BUILT-IN TEST PLATE</span>
+        </div>
+        <div class="samples-grid">
+          <button type="button" class="sample-card" data-sample="shapes">
+            <img src="/sample/shapes" alt="Studio Objects sample" loading="lazy" />
+            <div class="sample-meta">
+              <span class="sample-title">Studio Objects</span>
+              <span class="sample-desc">Edges &amp; Hole Filling</span>
+            </div>
+          </button>
+          <button type="button" class="sample-card" data-sample="low_contrast">
+            <img src="/sample/low_contrast" alt="Low-Contrast Scene sample" loading="lazy" />
+            <div class="sample-meta">
+              <span class="sample-title">Underexposed Horizon</span>
+              <span class="sample-desc">Contrast &amp; Gamma</span>
+            </div>
+          </button>
+          <button type="button" class="sample-card" data-sample="palette">
+            <img src="/sample/palette" alt="Botanical Palette sample" loading="lazy" />
+            <div class="sample-meta">
+              <span class="sample-title">Studio Palette</span>
+              <span class="sample-desc">KNN, FFT &amp; Denoise</span>
+            </div>
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Stage 2: Post-Upload Workspace -->
+    <main id="workspaceStage" class="workspace-stage" hidden>
+      <!-- Left Control Panel -->
+      <aside class="control-panel" aria-label="Processing Controls">
+        <div class="panel-block">
+          <span class="section-label">1. WHAT DO YOU WANT TO ACHIEVE?</span>
+          <div class="goal-list" id="goalList" role="listbox" aria-label="Image processing goals">
+            <!-- Populated dynamically by main.js -->
+          </div>
+        </div>
+
+        <div class="panel-block" id="methodBlock" hidden>
+          <label class="section-label" for="methodSelect">2. ALGORITHM / METHOD</label>
+          <select id="methodSelect" class="editorial-select"></select>
+        </div>
+
+        <div class="panel-block" id="paramsBlock">
+          <span class="section-label" id="paramsHeading">PARAMETERS</span>
+          <div id="paramsContainer" class="params-container"></div>
+          <p class="algorithm-note" id="algorithmNote"></p>
+        </div>
+
+        <div class="panel-block chain-block">
+          <label class="toggle-row" for="chainToggle">
+            <input type="checkbox" id="chainToggle" />
+            <span class="toggle-box" aria-hidden="true"></span>
+            <span class="toggle-copy">
+              <strong>Apply to Current Result</strong>
+              <small>Chain filters sequentially on the output image</small>
+            </span>
+          </label>
+        </div>
+
+        <div class="panel-actions">
+          <button type="button" class="btn btn-primary btn-full" id="applyBtn">
+            Apply Operation
+          </button>
+        </div>
+
+        <!-- Synthetic Noise Lab -->
+        <div class="panel-block noise-block">
+          <span class="section-label">SYNTHETIC NOISE LAB</span>
+          <p class="noise-hint">Inject test noise onto the active input to evaluate denoise filters.</p>
+          <div class="noise-buttons">
+            <button type="button" class="btn btn-secondary btn-sm" id="saltPepperBtn">
+              + Salt &amp; Pepper
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" id="gaussianNoiseBtn">
+              + Gaussian Noise
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Right Comparison Canvas -->
+      <section class="comparison-area">
+        <!-- Pipeline Breadcrumb & Status -->
+        <div class="status-strip">
+          <div class="pipeline-trail" id="pipelineTrail">
+            <span class="trail-chip trail-origin">Original</span>
+          </div>
+          <div class="status-feedback" id="statusFeedback" aria-live="polite"></div>
+        </div>
+
+        <div class="canvas-grid">
+          <!-- Original Frame -->
+          <article class="image-card">
+            <header class="card-header">
+              <div class="card-title-group">
+                <h3>Original Image</h3>
+                <span class="card-subtitle" id="originalName">Uploaded Source</span>
+              </div>
+              <div class="meta-badges" id="originalMeta">
+                <span class="badge mono">— × — px</span>
+                <span class="badge mono">—</span>
+              </div>
+            </header>
+            <div class="image-frame">
+              <img id="originalPreview" alt="Original uploaded image" />
+            </div>
+          </article>
+
+          <!-- Processed Result Frame -->
+          <article class="image-card">
+            <header class="card-header">
+              <div class="card-title-group">
+                <h3>Processed Result</h3>
+                <span class="card-subtitle" id="resultSubtitle">Select a goal and click Apply</span>
+              </div>
+              <div class="meta-badges" id="resultMeta">
+                <span class="badge mono">— × — px</span>
+                <span class="badge mono">—</span>
+              </div>
+            </header>
+            <div class="image-frame" id="resultFrame">
+              <div class="result-placeholder" id="resultPlaceholder">
+                <p>No operation applied yet.</p>
+                <span>Choose a goal on the left and press <strong>Apply Operation</strong>.</span>
+              </div>
+              <img id="resultPreview" alt="Processed result image" hidden />
+              <div class="loading-overlay" id="loadingOverlay" hidden>
+                <div class="spinner" aria-hidden="true"></div>
+                <span>Computing in NumPy…</span>
+              </div>
+            </div>
+            <footer class="card-footer">
+              <span class="timing-note mono" id="timingNote">Ready</span>
+              <button type="button" class="btn btn-primary" id="downloadBtn" disabled>
+                Download Result
+              </button>
+            </footer>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <footer class="editorial-footer">
+      <span>Pure Python &amp; NumPy Implementations</span>
+      <span class="dot-sep" aria-hidden="true">·</span>
+      <span>Spatial, Frequency &amp; Morphological Pipelines</span>
+    </footer>
+  </div>
+
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>
